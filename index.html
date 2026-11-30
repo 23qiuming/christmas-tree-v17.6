@@ -409,6 +409,69 @@ window.addEventListener('keydown', (e) => {
             const rm=new THREE.MeshPhysicalMaterial({color:CONFIG.colors.accentRed,metalness:0.3,roughness:0.2,clearcoat:1,emissive:0x330000});
             const cm=new THREE.MeshStandardMaterial({map:caneTexture,roughness:0.4});
             for(let i=0;i<CONFIG.particles.count;i++){const r=Math.random();let m,t;if(r<0.4){m=new THREE.Mesh(bg,grm);t='BOX';}else if(r<0.7){m=new THREE.Mesh(bg,gm);t='GOLD_BOX';}else if(r<0.92){m=new THREE.Mesh(sg,gm);t='GOLD_SPHERE';}else if(r<0.97){m=new THREE.Mesh(sg,rm);t='RED';}else{m=new THREE.Mesh(cg,cm);t='CANE';}const s=0.4+Math.random()*0.5;m.scale.set(s,s,s);m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);mainGroup.add(m);particleSystem.push(new Particle(m,t,false));}
+            // ===== 新增装饰：星星 / 铃铛 / 雪花片 =====
+            // 1) 星星：五角星挤出几何，金 / 红两色
+            const starShape = new THREE.Shape();
+            for (let i = 0; i < 10; i++) {
+                const rr = (i % 2 === 0) ? 0.5 : 0.21;
+                const ang = (i / 10) * Math.PI * 2 - Math.PI / 2;
+                const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
+                if (i === 0) starShape.moveTo(px, py); else starShape.lineTo(px, py);
+            }
+            starShape.closePath();
+            const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1, curveSegments: 1 });
+            starGeo.center();
+            const starMatGold = new THREE.MeshStandardMaterial({ color: 0xfff0b8, metalness: 1, roughness: 0.15, envMapIntensity: 2, emissive: 0xffb300, emissiveIntensity: 0.7 });
+            const starMatRed = new THREE.MeshStandardMaterial({ color: 0xffd4d4, metalness: 0.9, roughness: 0.2, envMapIntensity: 2, emissive: 0xcc2200, emissiveIntensity: 0.6 });
+
+            // 2) 铃铛：Lathe 旋成的钟形，金色高光
+            const bellPts = [
+                new THREE.Vector2(0.02, 0.40), new THREE.Vector2(0.10, 0.34),
+                new THREE.Vector2(0.17, 0.22), new THREE.Vector2(0.24, 0.08),
+                new THREE.Vector2(0.31, -0.04), new THREE.Vector2(0.34, -0.12),
+                new THREE.Vector2(0.26, -0.22), new THREE.Vector2(0.10, -0.28),
+                new THREE.Vector2(0.00, -0.29)
+            ];
+            const bellGeo = new THREE.LatheGeometry(bellPts, 20);
+            bellGeo.center();
+            const bellMat = new THREE.MeshStandardMaterial({ color: 0xffdc8a, metalness: 0.95, roughness: 0.18, envMapIntensity: 2, emissive: 0x6b4400, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+
+            // 3) 雪花片：Canvas 画六臂雪花，贴到双面平面
+            const flakeCv = document.createElement('canvas'); flakeCv.width = flakeCv.height = 128;
+            const flakeCtx = flakeCv.getContext('2d');
+            flakeCtx.translate(64, 64); flakeCtx.strokeStyle = '#e6f6ff'; flakeCtx.lineCap = 'round';
+            for (let k = 0; k < 6; k++) {
+                flakeCtx.save(); flakeCtx.rotate(k * Math.PI / 3);
+                flakeCtx.lineWidth = 5; flakeCtx.beginPath(); flakeCtx.moveTo(0, -5); flakeCtx.lineTo(0, -52); flakeCtx.stroke();
+                flakeCtx.lineWidth = 3.5;
+                [15, 27, 39].forEach((y, j) => {
+                    const len = 11 - j * 2.6;
+                    flakeCtx.beginPath(); flakeCtx.moveTo(0, -y); flakeCtx.lineTo(-len, -y - len);
+                    flakeCtx.moveTo(0, -y); flakeCtx.lineTo(len, -y - len); flakeCtx.stroke();
+                });
+                flakeCtx.restore();
+            }
+            const flakeTex = new THREE.CanvasTexture(flakeCv);
+            flakeTex.colorSpace = THREE.SRGBColorSpace;
+            flakeTex.anisotropy = Math.min(8, (renderer && renderer.capabilities) ? renderer.capabilities.getMaxAnisotropy() : 4);
+            const flakeMat = new THREE.MeshBasicMaterial({ map: flakeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+            const flakeGeo = new THREE.PlaneGeometry(1, 1);
+
+            // 沿树身螺旋均匀撒上新装饰：数量可自行调整
+            const addDeco = (geo, mat, type, cnt, smin, smax) => {
+                for (let i = 0; i < cnt; i++) {
+                    const dm = new THREE.Mesh(geo, mat);
+                    const ds = smin + Math.random() * (smax - smin);
+                    dm.scale.set(ds, ds, ds);
+                    particleSystem.push(new Particle(dm, type));
+                    mainGroup.add(dm);
+                }
+            };
+            addDeco(starGeo, starMatGold, 'STAR', 26, 0.50, 0.85);
+            addDeco(starGeo, starMatRed, 'STAR_RED', 12, 0.50, 0.80);
+            addDeco(bellGeo, bellMat, 'BELL', 34, 0.55, 0.90);
+            addDeco(flakeGeo, flakeMat, 'FLAKE', 56, 0.45, 0.95);
+            // ===== 新增装饰结束 =====
             const st=new THREE.Mesh(new THREE.OctahedronGeometry(1.2,0),new THREE.MeshStandardMaterial({color:0xffdd88,emissive:0xffaa00,emissiveIntensity:1,metalness:1,roughness:0}));st.position.set(0,CONFIG.particles.treeHeight/2+1.2,0);mainGroup.add(st);mainGroup.add(photoMeshGroup);
         }
         function createDust(){const g=new THREE.TetrahedronGeometry(0.08,0);const m=new THREE.MeshBasicMaterial({color:0xffeebb,transparent:true,opacity:0.8});for(let i=0;i<CONFIG.particles.dustCount;i++){const ms=new THREE.Mesh(g,m);ms.scale.setScalar(0.5+Math.random());mainGroup.add(ms);particleSystem.push(new Particle(ms,'DUST',true));}}
